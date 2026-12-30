@@ -9,7 +9,8 @@ const { sendTelegram } = require('./notifier');
 const LOG_FILE = process.env.WEB_LOG || '/var/log/dvwa/access.log';
 const COOLDOWN_MINUTES = 5;
 const SCAN_WINDOW_SEC = 60;
-const SCAN_THRESHOLD = 15;
+const SCAN_THRESHOLD = 30;
+const IGNORAR = /favicon\.ico|robots\.txt|\.(png|jpg|jpeg|gif|css|js|woff2?|svg|ico)(\?|$)/i;
 
 function ehSeguro(ip) {
   return ip.startsWith('127.') || ip === '::1' || ip.startsWith('172.') ||
@@ -65,7 +66,7 @@ rl.on('line', async (line) => {
       return;
     }
 
-    if (event.status >= 400) {
+    if (event.status >= 400 && !IGNORAR.test(event.url)) {
       await pool.execute(
         `INSERT INTO events (ts, host, type, username, method, ip, port)
          VALUES (NOW(3), ?, 'web_error', ?, ?, ?, NULL)`,
