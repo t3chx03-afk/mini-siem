@@ -7,6 +7,20 @@ const { sendTelegram } = require('./notifier');
 
 const LOG_FILE = process.env.WEB_LOG || '/var/log/dvwa/access.log';
 const COOLDOWN_MINUTES = 5;
+const { execFile } = require("child_process");
+// Nunca bloquear localhost nem a rede Tailscale (100.64.0.0/10)
+function ehSeguro(ip) {
+  return ip.startsWith("127.") || ip === "::1" || ip.startsWith("172.") ||
+         /^100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\./.test(ip);
+}
+function bloquear(ip) {
+  if (ehSeguro(ip)) { console.log(`(nao bloqueado, IP de confianca: ${ip})`); return; }
+  execFile("sudo", ["-n", "fail2ban-client", "set", "siem-web", "banip", ip], (err) => {
+    if (err) console.error("[ban] erro:", err.message);
+    else console.log(`>>> IP BLOQUEADO: ${ip}`);
+  });
+}
+
 
 const tail = spawn('tail', ['-F', '-n', '0', LOG_FILE]);
 const rl = readline.createInterface({ input: tail.stdout });
@@ -41,6 +55,7 @@ rl.on('line', async (line) => {
        VALUES (?, ?, ?, 1, NOW(), NOW())`,
       [hit.rule, hit.severity, event.ip]
     );
+    bloquear(event.ip);
     await sendTelegram(
       `ALERTA WEB ${hit.severity.toUpperCase()}: ${hit.rule}\n` +
       `IP: ${event.ip}\n` +
