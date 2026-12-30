@@ -3,23 +3,7 @@ const express = require('express');
 const { pool } = require('./db');
 
 const app = express();
-const crypto = require('crypto');
-const DASH_USER = process.env.DASH_USER || 'admin';
-const DASH_PASS = process.env.DASH_PASS || '';
-function seguro(a, b) {
-  const ba = Buffer.from(a), bb = Buffer.from(b);
-  return ba.length === bb.length && crypto.timingSafeEqual(ba, bb);
-}
-app.use((req, res, next) => {
-  const h = req.headers.authorization || '';
-  const [tipo, cred] = h.split(' ');
-  if (tipo === 'Basic' && cred) {
-    const [u, p] = Buffer.from(cred, 'base64').toString().split(':');
-    if (seguro(u, DASH_USER) && seguro(p, DASH_PASS)) return next();
-  }
-  res.set('WWW-Authenticate', 'Basic realm="Mini-SIEM"');
-  res.status(401).send('Autenticacao necessaria');
-});
+require("./auth-login")(app);
 const PORT = 4000;
 
 // Garante que o limit é um número entre 1 e 500
