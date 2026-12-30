@@ -1,10 +1,10 @@
 const crypto = require('crypto');
 const express = require('express');
 const session = require('express-session');
+const bcrypt = require('bcryptjs');
+const { pool } = require('./db');
 
 module.exports = function (app) {
-  const USER = process.env.DASH_USER || 'admin';
-  const PASS = process.env.DASH_PASS || '';
   const SECRET = process.env.SESSION_SECRET || crypto.randomBytes(32).toString('hex');
 
   app.use(session({
@@ -14,11 +14,6 @@ module.exports = function (app) {
     cookie: { httpOnly: true, sameSite: 'lax', maxAge: 8 * 3600 * 1000 },
   }));
   app.use(express.urlencoded({ extended: false }));
-
-  function seguro(a, b) {
-    const ba = Buffer.from(a), bb = Buffer.from(b);
-    return ba.length === bb.length && crypto.timingSafeEqual(ba, bb);
-  }
 
   const pagina = (erro) => `<!doctype html><html lang="pt"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -44,11 +39,19 @@ ${erro ? '<div class="erro">Credenciais invalidas</div>' : ''}
 
   app.get('/login', (req, res) => res.send(pagina(req.query.erro)));
 
-  app.post('/login', (req, res) => {
+  app.post('/login', async (req, res) => {
     const { user = '', pass = '' } = req.body;
-    if (seguro(user, USER) && seguro(pass, PASS)) {
-      req.session.auth = true;
-      return res.redirect('/');
+    try {
+      const [rows] = await pool.query(
+        'SELECT password_hash FROM dash_users WHERE username = ? LIMIT 1',
+        [user]
+      );
+      if (rows.length && bcrypt.compareSync(pass, rows[0].password_hash)) {
+        req.session.auth = true;
+        return res.redirect('/');
+      }
+    } catch (e) {
+      console.error('[login]', e.message);
     }
     res.redirect('/login?erro=1');
   });
